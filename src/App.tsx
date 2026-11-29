@@ -67,7 +67,7 @@ const App = () => {
                   <Route path="/" element={<Index />} />
                   <Route path="/auth" element={<Auth />} />
                   <Route path="/payment-success" element={<PaymentSuccess />} />
-                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                   <Route 
                     path="/admin" 
                     element={

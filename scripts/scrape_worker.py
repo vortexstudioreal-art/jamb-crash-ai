@@ -40,6 +40,11 @@ import traceback
 import urllib.error
 import urllib.request
 
+try:  # optional: handles the nastiest charset cases (C1 control bytes)
+    import ftfy
+except Exception:  # pragma: no cover - fallback keeps the worker dependency-free
+    ftfy = None
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROGRESS_FILE = os.environ.get("SCRAPE_PROGRESS_FILE", os.path.join(SCRIPT_DIR, "scrape_progress.json"))
 QUEUE_FILE = os.environ.get("SCRAPE_QUEUE_FILE", os.path.join(SCRIPT_DIR, "scrape_queue.json"))
@@ -243,18 +248,79 @@ class KnownQuestions:
 
 # ---------------------------------------------------------------- scraping
 
+def _mojibake_score(s):
+    return sum(s.count(m) for m in ("Ã", "Â", "â€", "â†", "Å", "Ð", "Ñ", "ð"))
+
+
+def _has_c1_control(s):
+    return any("\x80" <= ch <= "\x9f" for ch in s)
+
+
+# UTF-8 Latin Extended-A chars arrive as a C4/C5 lead byte plus a visible
+# 0xA0-0xBF trail byte ("Å«" for "ū"), which does not look like mojibake.
+_LATIN_EXT_RE = re.compile("[\u00C4\u00C5][\u00A0-\u00BF]")
+
+
+def _fix_latin_ext_pairs(s):
+    def repl(m):
+        try:
+            return m.group(0).encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return m.group(0)
+    return _LATIN_EXT_RE.sub(repl, s)
+
+
+def repair_mojibake(s):
+    """Undo UTF-8-read-as-cp1252 corruption ("â€“" -> "–") when it round-trips.
+
+    Only accept a candidate when it actually removes mojibake markers, so
+    legitimate accented text is never rewritten. ftfy handles the cases where
+    the byte landed in a C1 control slot and a plain round-trip cannot help.
+    """
+    s = _fix_latin_ext_pairs(s)
+    before = _mojibake_score(s)
+    dirty = before > 0 or _has_c1_control(s)
+    if not dirty:
+        return s
+    if ftfy is not None:
+        fixed = ftfy.fix_text(s)
+        if _mojibake_score(fixed) < before or (_has_c1_control(s) and not _has_c1_control(fixed)):
+            return fixed
+    for encoding in ("cp1252", "latin-1"):
+        try:
+            candidate = s.encode(encoding).decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+        if _mojibake_score(candidate) < before:
+            return candidate
+    return s
+
+
 def clean_text(s):
     if not s:
         return s
-    s = re.sub(r"<[^>]+>", " ", s)
-    s = html.unescape(s)
+    # Strip only real HTML tags: a generic "<[^>]+>" eats maths such as
+    # "x < 5 and y > 2" and was truncating questions.
+    s = re.sub(
+        r"</?(?:br|p|div|span|i|b|em|strong|sup|sub|ul|ol|li|table|tr|td|hr|img)\b[^>]{0,120}>",
+        " ",
+        s,
+        flags=re.I,
+    )
+    # Source pages are double-escaped in places ("&amp;#039;" -> "&#039;"),
+    # so unescape until the text stabilises.
+    for _ in range(3):
+        unescaped = html.unescape(s)
+        if unescaped == s:
+            break
+        s = unescaped
+    # Markup placeholders the source leaves behind.
+    for token in ("[br /]", "[hr /]", "[b]", "[/b]"):
+        s = s.replace(token, " ")
     # schoolngr publishes UTF-8 that arrives as cp1252 mojibake ("â†’" for "→").
-    # Repair it when it round-trips cleanly, otherwise leave the text as-is and
-    # let the quality gate below decide.
-    try:
-        s = s.encode("cp1252").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        pass
+    s = repair_mojibake(s)
+    s = re.sub(r"Â(?=\s|$)", "", s)
+    s = s.replace("\xa0", " ").replace("\u200b", "").replace("\ufeff", "")
     s = re.sub(r"\s+", " ", s).strip()
     return s
 

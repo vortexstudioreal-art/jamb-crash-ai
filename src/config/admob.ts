@@ -42,7 +42,20 @@ export const getBannerAdUnit = (): string => {
   return ADMOB_CONFIG.bannerAdUnit || ADMOB_CONFIG.testAdUnits.banner;
 };
 
-// Check if running in a Capacitor/mobile environment
+// Check if running in a Capacitor/mobile environment.
+// NOTE: @capacitor/core defines `window.Capacitor` on the web too, so a
+// truthiness check alone returns true in a desktop browser and wrongly routes
+// users into AdMob-only flows. Ask Capacitor for the actual platform instead.
 export const isMobileApp = (): boolean => {
-  return typeof (window as unknown as { Capacitor?: unknown }).Capacitor !== 'undefined';
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as {
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+    };
+  }).Capacitor;
+  if (!cap) return false;
+  if (typeof cap.isNativePlatform === 'function') return cap.isNativePlatform();
+  if (typeof cap.getPlatform === 'function') return cap.getPlatform() !== 'web';
+  return false;
 };

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import NotFound from './NotFound';
 import { ArrowLeft, BookOpen, Clock, CheckCircle2, Loader2, Search } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 import { useSeo } from '@/hooks/useSeo';
+import { stripQuestionHtml } from '@/lib/sanitize';
 import { GoogleAdSense } from '@/components/GoogleAdSense';
 import { PUBLIC_SUBJECTS, SUBJECT_BLURBS, SUBJECT_GUIDES, SUBJECT_LABELS, MIN_PUBLISHED_QUESTIONS, type PublicSubject } from '@/data/publicSubjects';
 
@@ -371,7 +373,7 @@ const SubjectPage = ({ subject }: { subject: PublicSubject }) => {
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-relaxed">{row.question}</p>
+                    <p className="font-medium leading-relaxed">{stripQuestionHtml(row.question)}</p>
                     {(row.year || (row.topics && row.topics.length > 0)) && (
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         {row.year && <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{row.year}</span>}
@@ -394,7 +396,7 @@ const SubjectPage = ({ subject }: { subject: PublicSubject }) => {
                             }
                           >
                             <span className="font-semibold mr-2">{letter}.</span>
-                            {optionFor(row, letter)}
+                            {stripQuestionHtml(optionFor(row, letter))}
                           </li>
                         );
                       })}
@@ -415,7 +417,7 @@ const SubjectPage = ({ subject }: { subject: PublicSubject }) => {
                         </p>
                         {row.explanation && (
                           <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                            {row.explanation}
+                            {stripQuestionHtml(row.explanation)}
                           </p>
                         )}
                       </div>
@@ -452,10 +454,10 @@ const SubjectPage = ({ subject }: { subject: PublicSubject }) => {
 const PastQuestions = () => {
   const { subject } = useParams<{ subject: string }>();
 
-  // Unknown subject slug -> send them to the subject index rather than a blank
-  // page or a crash.
+  // Unknown subject slug -> a real 404 state (noindex) instead of the subject
+  // index, which would make every typo look like a valid duplicate page.
   if (subject && !PUBLIC_SUBJECTS.includes(subject as PublicSubject)) {
-    return <SubjectIndex />;
+    return <NotFound />;
   }
 
   return subject ? (

@@ -63,6 +63,36 @@ interface Page {
   noindex?: boolean;
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c',
+  ndash: '\u2013', mdash: '\u2014', hellip: '\u2026', trade: '\u2122',
+  euro: '\u20ac', deg: '\u00b0', divide: '\u00f7', minus: '\u2212',
+  rarr: '\u2192', radic: '\u221a', middot: '\u00b7', laquo: '\u00ab',
+  brvbar: '\u00a6', eacute: '\u00e9', Aring: '\u00c5', oelig: '\u0153',
+};
+
+/**
+ * Decode HTML entities that live in the stored question text. The bank is
+ * cleaned at the source, but a crawler-visible page must never show
+ * "anemone&#039;s" if a bad row slips back in.
+ */
+const decodeEntities = (value: string): string => {
+  let out = value;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = out
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+      .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, name) => NAMED_ENTITIES[name] ?? m);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+};
+
+const cleanText = (value: string | null | undefined): string =>
+  decodeEntities(String(value ?? '')).replace(/\s+/g, ' ').trim();
+
 const escapeHtml = (value: string): string =>
   value
     .replace(/&/g, '&amp;')
@@ -117,7 +147,15 @@ async function fetchQuestions(
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
-      const batch = (await res.json()) as QuestionRow[];
+      const batch = ((await res.json()) as QuestionRow[]).map((row) => ({
+        ...row,
+        question: cleanText(row.question),
+        option_a: cleanText(row.option_a),
+        option_b: cleanText(row.option_b),
+        option_c: cleanText(row.option_c),
+        option_d: cleanText(row.option_d),
+        explanation: row.explanation ? cleanText(row.explanation) : row.explanation,
+      }));
       rows.push(...batch);
       if (batch.length < ROW_PAGE_SIZE) break;
     } finally {

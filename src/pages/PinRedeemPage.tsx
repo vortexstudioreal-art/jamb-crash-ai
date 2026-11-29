@@ -5,9 +5,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
+import { useSeo } from '@/hooks/useSeo';
 import { toast } from 'sonner';
 
 const PinRedeemPage = () => {
+  useSeo({
+    title: 'Activate Your PIN | Jamb Crash AI',
+    description: 'Redeem the activation PIN you received from your school or reseller to unlock Jamb Crash AI.',
+    path: '/redeem-pin',
+    noindex: true,
+  });
+
   const [pinCode, setPinCode] = useState('');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);

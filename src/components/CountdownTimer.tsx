@@ -80,7 +80,7 @@ export const CountdownTimer = () => {
   }
 
   return (
-    <div className="flex justify-center gap-3 md:gap-6">
+    <div className="flex justify-center gap-2 sm:gap-3 md:gap-6">
       {timeUnits.map((unit, index) => (
         <motion.div
           key={unit.label}
@@ -89,8 +89,8 @@ export const CountdownTimer = () => {
           transition={{ delay: index * 0.1 }}
           className="flex flex-col items-center"
         >
-          <div className="card-elevated min-w-[70px] md:min-w-[100px] py-4 md:py-6 text-center">
-            <span className="countdown-digit text-4xl md:text-6xl">
+          <div className="card-elevated min-w-[62px] sm:min-w-[70px] md:min-w-[100px] py-3 sm:py-4 md:py-6 text-center">
+            <span className="countdown-digit text-3xl sm:text-4xl md:text-6xl">
               {String(unit.value).padStart(2, '0')}
             </span>
           </div>
